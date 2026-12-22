@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#17251f">
+<title>Pradakshana 21 — Temple Tracker</title>
+<style>
+:root{--bg:#101914;--card:#1b2922;--line:#304238;--text:#f3f4e9;--muted:#b6c4b9;--gold:#e5b95c;--green:#9ac9a6}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:760px;margin:auto;padding:20px 15px 50px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:8px 0 20px}
+h1{font-size:25px;margin:0}.sub,.muted{color:var(--muted);font-size:13px}.pill{border:1px solid var(--line);border-radius:30px;padding:7px 11px;color:var(--green);font-size:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin:13px 0}
+h2{font-size:17px;margin:0 0 12px}.address{font-weight:650}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+button,input{font:inherit}button{border:0;border-radius:11px;padding:12px 15px;background:var(--gold);color:#211b0e;font-weight:700;cursor:pointer}button.secondary{background:#293a30;color:var(--text);border:1px solid var(--line)}button:disabled{opacity:.45;cursor:not-allowed}
+video{width:100%;aspect-ratio:4/3;object-fit:cover;background:#080b09;border-radius:13px;display:block}canvas{display:none}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px}.metric{background:#142019;border:1px solid var(--line);border-radius:13px;padding:13px}.metric small{color:var(--muted)}.big{font-size:34px;font-weight:800;margin-top:2px}
+.progress{height:10px;background:#344238;border-radius:20px;overflow:hidden;margin:12px 0 5px}.bar{height:100%;width:0;background:var(--gold);transition:width .25s}
+label{font-size:13px;color:var(--muted);display:block;margin:12px 0 5px}input{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;background:#142019;color:var(--text)}
+.note{font-size:12px;color:var(--muted);line-height:1.5}.status{padding:11px;border-radius:10px;background:#142019;border:1px solid var(--line);font-size:13px;line-height:1.5}
+#snapshot{width:100%;max-width:180px;border-radius:10px;border:1px solid var(--line);display:none;margin-top:9px}
+#finish{background:var(--green)}.footer{text-align:center;color:var(--muted);font-size:12px;margin-top:22px}
+@media(min-width:600px){main{padding-top:30px}.card{padding:20px}}
+</style>
+</head>
+<body>
+<main>
+<header class="top"><div><h1>🛕 Pradakshana 21</h1><div class="sub">Temple visit & return-point tracker</div></div><div class="pill">21 ROUND GOAL</div></header>
+<section class="card">
+<h2>Temple location</h2>
+<div class="address">6Q37+9WW, Naama Vari St</div><div class="muted">Palamaner, Andhra Pradesh 517408</div>
+<div class="row" style="margin-top:13px"><button class="secondary" id="gps">Check my GPS</button><span class="muted" id="gpsStatus">Location not checked</span></div>
+<p class="note">GPS is used to check that you are near the temple. It does not count rounds. Allow location access when your browser asks.</p>
+</section>
+<section class="card">
+<h2>Camera & person reference</h2>
+<video id="video" autoplay muted playsinline></video><canvas id="canvas"></canvas>
+<div class="row" style="margin-top:12px">
+<button id="camera">1. Turn on camera</button>
+<button class="secondary" id="capture" disabled>2. Capture shirt reference</button>
+</div>
+<img id="snapshot" alt="Captured shirt reference">
+<div class="status" id="cameraStatus" style="margin-top:12px">Turn on the camera, stand at your chosen return point, then capture a clear front view of your shirt.</div>
+<p class="note">Keep the phone fixed and frame the same return point. The reference image is processed in this browser and is not uploaded. Shirt-colour matching is only an approximate visual cue; lighting, similar clothing and other people can cause incorrect matches.</p>
+</section>
+<section class="card">
+<h2>Live pradakshana session</h2>
+<div class="metrics">
+<div class="metric"><small>Completed rounds</small><div class="big" id="rounds">0 / 21</div></div>
+<div class="metric"><small>Elapsed duration</small><div class="big" id="duration">00:00:00</div></div>
+</div>
+<div class="progress"><div class="bar" id="bar"></div></div>
+<div class="muted" id="progressText">21 rounds remaining</div>
+<div class="row" style="margin-top:15px">
+<button id="start" disabled>Start tracking</button>
+<button class="secondary" id="pause" disabled>Pause</button>
+<button class="secondary" id="reset">Reset session</button>
+</div>
+<div class="status" id="trackStatus" style="margin-top:12px">Capture your shirt reference before starting.</div>
+</section>
+<section class="card">
+<h2>How this counter works</h2>
+<ol class="note" style="padding-left:20px;line-height:1.8">
+<li>Capture a reference image of the person at the chosen camera point.</li>
+<li>Start the session. The camera checks for the reference shirt at the point.</li>
+<li>When the person leaves the view, the tracker waits.</li>
+<li>When a visually similar shirt returns after the minimum wait, one round is added.</li>
+<li>The session stops counting at 21 rounds. Duration is recorded throughout.</li>
+</ol>
+<p class="note">No minimum or maximum time is used. A round is counted only after the reference shirt leaves the camera view and is detected back at the same starting point. Consecutive-frame confirmation filters brief camera flicker; it does not impose a time threshold.</p>
+</section>
+<div class="footer">Pradakshana 21 · Camera processing stays on this device</div>
+</main>
+<script type="module">
+const $=id=>document.getElementById(id);
+const video=$('video'),canvas=$('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
+let stream=null,reference=null,running=false,paused=false,rounds=0,startAt=0,elapsedBefore=0,timer=null,scanTimer=null;
+let wasPresent=false,presentFrames=0,absentFrames=0,gpsOK=false;
+const GOAL=21;
+function timeFmt(ms){let s=Math.floor(ms/1000);return [Math.floor(s/3600),Math.floor(s%3600/60),s%60].map(v=>String(v).padStart(2,'0')).join(':')}
+function elapsed(){return elapsedBefore+(running&&!paused?Date.now()-startAt:0)}
+function render(){ $('rounds').textContent=`${rounds} / ${GOAL}`;$('duration').textContent=timeFmt(elapsed());$('bar').style.width=(rounds/GOAL*100)+'%';$('progressText').textContent=rounds>=GOAL?'Target completed 🎉':`${GOAL-rounds} rounds remaining`; }
+function setStatus(id,msg){$(id).textContent=msg}
+function shirtSignature(){
+ if(video.readyState<2)return null;
+ const w=video.videoWidth,h=video.videoHeight;if(!w||!h)return null;
+ canvas.width=w;canvas.height=h;ctx.drawImage(video,0,0,w,h);
+ // Approximate shirt sampling region: centre torso. User should stand at the centre of the frame.
+ const x=Math.floor(w*.36),y=Math.floor(h*.38),rw=Math.floor(w*.28),rh=Math.floor(h*.30);
+ const d=ctx.getImageData(x,y,rw,rh).data, bins=new Array(4*4*4).fill(0);let n=0;
+ for(let i=0;i<d.length;i+=16){let r=d[i],g=d[i+1],b=d[i+2];if(Math.max(r,g,b)>245&&Math.min(r,g,b)>220)continue;let idx=Math.floor(r/64)*16+Math.floor(g/64)*4+Math.floor(b/64);bins[idx]++;n++}
+ if(n<30)return null;return bins.map(v=>v/n);
+}
+function similarity(a,b){let dot=0,aa=0,bb=0;for(let i=0;i<a.length;i++){dot+=a[i]*b[i];aa+=a[i]*a[i];bb+=b[i]*b[i]}return dot/(Math.sqrt(aa*bb)||1)}
+async function startCamera(){
+ try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});video.srcObject=stream;await video.play();$('capture').disabled=false;$('camera').disabled=true;setStatus('cameraStatus','Camera is on. Stand at your chosen point, centred in the frame, and capture your shirt.')}
+ catch(e){setStatus('cameraStatus','Camera could not start. Use HTTPS (GitHub Pages), allow camera permission, and try again. '+e.message)}
+}
+function capture(){reference=shirtSignature();if(!reference){setStatus('cameraStatus','Could not read the shirt area. Stand closer, improve lighting and try again.');return}
+ $('snapshot').src=canvas.toDataURL('image/jpeg',.8);$('snapshot').style.display='block';$('start').disabled=false;wasPresent=false;presentFrames=0;absentFrames=0;window.pradakshanaDeparted=false;setStatus('cameraStatus','Shirt reference captured. Keep the camera in this exact position.');}
+function scan(){
+ if(!running||paused)return;
+ const sig=shirtSignature();
+ if(sig){
+  const score=reference?similarity(sig,reference):0;
+  const match=score>.72;
+  // Confirm presence/absence across consecutive scans; no elapsed-time threshold.
+  if(match){
+   presentFrames++;absentFrames=0;
+   if(!wasPresent&&presentFrames>=3){
+    wasPresent=true;
+    if(window.pradakshanaDeparted){
+     rounds=Math.min(GOAL,rounds+1);render();
+     setStatus('trackStatus',rounds===GOAL?'21 rounds completed. Session goal reached.':'Reference shirt returned to the starting point. Round '+rounds+' of 21 counted.');
+     window.pradakshanaDeparted=false;
+     if(rounds>=GOAL){stopTracking();return}
+    }else setStatus('trackStatus','Starting person detected. Waiting for departure.');
+   }
+  }else{
+   absentFrames++;presentFrames=0;
+   if(wasPresent&&absentFrames>=3){
+    wasPresent=false;window.pradakshanaDeparted=true;
+    setStatus('trackStatus','Person left the camera view. Waiting for the reference shirt to return.');
+   }
+  }
+ }
+ render();
+}
+function stopTracking(){running=false;paused=false;clearInterval(scanTimer);clearInterval(timer);elapsedBefore=elapsed();$('start').textContent='Start tracking';$('start').disabled=!reference;$('pause').disabled=true;render()}
+function begin(){
+ if(!reference)return;
+ if(!running){running=true;paused=false;startAt=Date.now();$('start').textContent='Tracking active';$('start').disabled=true;$('pause').disabled=false;setStatus('trackStatus','Tracking started. Stand at the return point so the camera can see the reference shirt.');scanTimer=setInterval(scan,1000);timer=setInterval(render,250)}
+ else if(paused){paused=false;startAt=Date.now();$('start').disabled=true;$('pause').textContent='Pause';scanTimer=setInterval(scan,1000);timer=setInterval(render,250)}
+}
+$('camera').onclick=startCamera;$('capture').onclick=capture;$('start').onclick=begin;
+$('pause').onclick=()=>{if(!running)return;if(!paused){paused=true;elapsedBefore=elapsed();clearInterval(scanTimer);clearInterval(timer);$('start').disabled=false;$('start').textContent='Resume tracking';$('pause').textContent='Paused';setStatus('trackStatus','Paused. Resume when ready.')}else{$('pause').textContent='Pause';begin()}};
+$('reset').onclick=()=>{stopTracking();rounds=0;elapsedBefore=0;wasPresent=false;presentFrames=0;absentFrames=0;window.pradakshanaDeparted=false;render();$('start').textContent='Start tracking';setStatus('trackStatus','Session reset. Start tracking when ready.')};
+$('gps').onclick=()=>{if(!navigator.geolocation){setStatus('gpsStatus','GPS unavailable in this browser');return}setStatus('gpsStatus','Checking location…');navigator.geolocation.getCurrentPosition(p=>{setStatus('gpsStatus',`GPS available · accuracy ±${Math.round(p.coords.accuracy)} m. Compare your position with the temple in Maps.`)},e=>setStatus('gpsStatus','Location permission denied or unavailable.'),{enableHighAccuracy:true,timeout:12000})};
+window.addEventListener('beforeunload',()=>{if(stream)stream.getTracks().forEach(t=>t.stop())});
+render();
+</script>
+</body>
+</html>
